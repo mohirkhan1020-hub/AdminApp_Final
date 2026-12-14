@@ -54,6 +54,13 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private String snapStr(@NonNull DataSnapshot parent, @NonNull String key, @NonNull String fallback) {
+        Object val = parent.child(key).getValue();
+        if (val == null) return fallback;
+        String s = String.valueOf(val);
+        return TextUtils.isEmpty(s) || "null".equals(s) ? fallback : s;
+    }
+
     private void bindViews() {
         etTargetGmail = findViewById(R.id.etTargetGmail);
         btnConnect = findViewById(R.id.btnConnectDevice);
@@ -149,12 +156,12 @@ public class MainActivity extends AppCompatActivity {
             tvOnline.setTextColor(Color.parseColor("#FACC15"));
             return;
         }
-        String devName = String.valueOf(s.child("deviceName").getValue("Child Device"));
-        String email = String.valueOf(s.child("childEmail").getValue(""));
+        String devName = snapStr(s, "deviceName", "Child Device");
+        String email = snapStr(s, "childEmail", "");
         Boolean online = s.child("online").getValue(Boolean.class);
         boolean isOnline = Boolean.TRUE.equals(online);
 
-        tvBanner.setText(devName + (!TextUtils.isEmpty(email) && !"null".equals(email) ? " • " + email : ""));
+        tvBanner.setText(devName + (!TextUtils.isEmpty(email) ? " • " + email : ""));
         tvOnline.setText(isOnline ? "ONLINE" : "OFFLINE");
         tvOnline.setTextColor(Color.parseColor(isOnline ? "#4ADE80" : "#FF5263"));
 
@@ -179,8 +186,8 @@ public class MainActivity extends AppCompatActivity {
             int idx = 0;
             for (DataSnapshot item : latestSnapshot.child("gallery").getChildren()) {
                 idx++;
-                String name = String.valueOf(item.child("name").getValue("Image"));
-                String folder = String.valueOf(item.child("folder").getValue("Gallery"));
+                String name = snapStr(item, "name", "Image");
+                String folder = snapStr(item, "folder", "Gallery");
                 Long sz = item.child("sizeBytes").getValue(Long.class);
                 long kb = sz != null ? sz / 1024L : 0L;
                 sb.append(idx).append(". ").append(name).append(" [").append(folder).append("] • ").append(kb).append(" KB\n");
@@ -191,13 +198,13 @@ public class MainActivity extends AppCompatActivity {
             int idx = 0;
             for (DataSnapshot item : latestSnapshot.child("callLogs3Months").getChildren()) {
                 idx++;
-                String num = String.valueOf(item.child("number").getValue(""));
-                String cname = String.valueOf(item.child("name").getValue(""));
-                String type = String.valueOf(item.child("type").getValue("CALL"));
+                String num = snapStr(item, "number", "");
+                String cname = snapStr(item, "name", "");
+                String type = snapStr(item, "type", "CALL");
                 Long durVal = item.child("durationSec").getValue(Long.class);
                 long dur = durVal != null ? durVal : 0L;
                 sb.append(idx).append(". [").append(type).append("] ")
-                        .append(!TextUtils.isEmpty(cname) && !"null".equals(cname) ? cname + " (" + num + ")" : num)
+                        .append(!TextUtils.isEmpty(cname) ? cname + " (" + num + ")" : num)
                         .append(" • ").append(dur).append("s\n");
             }
             if (idx == 0) sb.append("No 3-month call logs synced yet.");
@@ -206,9 +213,9 @@ public class MainActivity extends AppCompatActivity {
             int idx = 0;
             for (DataSnapshot item : latestSnapshot.child("smsLogs3Months").getChildren()) {
                 idx++;
-                String addr = String.valueOf(item.child("address").getValue(""));
-                String box = String.valueOf(item.child("box").getValue("SMS"));
-                String body = String.valueOf(item.child("body").getValue(""));
+                String addr = snapStr(item, "address", "");
+                String box = snapStr(item, "box", "SMS");
+                String body = snapStr(item, "body", "");
                 sb.append(idx).append(". [").append(box).append("] ").append(addr).append(":\n   ").append(body).append("\n\n");
             }
             if (idx == 0) sb.append("No 3-month SMS logs synced yet.");
@@ -220,8 +227,8 @@ public class MainActivity extends AppCompatActivity {
                     : latestSnapshot.child("messages");
             for (DataSnapshot item : waSnap.getChildren()) {
                 idx++;
-                String sender = String.valueOf(item.child("sender").getValue("Chat"));
-                String msg = String.valueOf(item.child("message").getValue(""));
+                String sender = snapStr(item, "sender", "Chat");
+                String msg = snapStr(item, "message", "");
                 Long tsVal = item.child("timestamp").getValue(Long.class);
                 long ts = tsVal != null ? tsVal : 0L;
                 String dt = ts > 0 ? DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Locale.getDefault()).format(new Date(ts)) : "";
