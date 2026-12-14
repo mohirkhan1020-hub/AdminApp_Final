@@ -2,6 +2,7 @@ package com.example.adminapp;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.text.TextUtils;
@@ -9,8 +10,12 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+
 import com.google.firebase.database.DataSnapshot;
+
 import java.text.DateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -109,7 +114,7 @@ public class MainActivity extends AppCompatActivity {
         activeTab = idx;
         Button[] tabs = {tabGallery, tabCalls, tabSms, tabWhatsApp, tabYtDevice};
         for (int i = 0; i < tabs.length; i++) {
-            tabs[i].setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+            tabs[i].setBackgroundTintList(ColorStateList.valueOf(
                     Color.parseColor(i == idx ? "#FF2E4C" : "#1E2230")
             ));
         }
@@ -159,8 +164,8 @@ public class MainActivity extends AppCompatActivity {
         else if (s.child("locked").getValue() instanceof Boolean) locked = (Boolean) s.child("locked").getValue();
 
         tvLockInfo.setText(locked
-                ? "🔒 STRICT LOCK ACTIVE: Child device blocked until Admin unlocks"
-                : "🔓 ADMIN UNLOCKED: Child must pass phone lock/PIN if enabled");
+                ? "STRICT LOCK ACTIVE: Child device blocked until Admin unlocks"
+                : "ADMIN UNLOCKED: Child must pass phone lock/PIN if enabled");
     }
 
     private void renderActiveTab() {
@@ -170,56 +175,45 @@ public class MainActivity extends AppCompatActivity {
         }
         StringBuilder sb = new StringBuilder();
         if (activeTab == 0) {
-            sb.append("=== 🖼️ GALLERY MEDIA ===
-
-");
+            sb.append("=== GALLERY MEDIA ===\n\n");
             int idx = 0;
             for (DataSnapshot item : latestSnapshot.child("gallery").getChildren()) {
                 idx++;
                 String name = String.valueOf(item.child("name").getValue("Image"));
                 String folder = String.valueOf(item.child("folder").getValue("Gallery"));
-                long kb = item.child("sizeBytes").getValue(Long.class) != null ? item.child("sizeBytes").getValue(Long.class) / 1024L : 0L;
-                sb.append(idx).append(". ").append(name).append(" [").append(folder).append("] • ").append(kb).append(" KB
-");
+                Long sz = item.child("sizeBytes").getValue(Long.class);
+                long kb = sz != null ? sz / 1024L : 0L;
+                sb.append(idx).append(". ").append(name).append(" [").append(folder).append("] • ").append(kb).append(" KB\n");
             }
             if (idx == 0) sb.append("No gallery items synced yet.");
         } else if (activeTab == 1) {
-            sb.append("=== 📞 3-MONTH CALL LOGS ===
-
-");
+            sb.append("=== 3-MONTH CALL LOGS ===\n\n");
             int idx = 0;
             for (DataSnapshot item : latestSnapshot.child("callLogs3Months").getChildren()) {
                 idx++;
                 String num = String.valueOf(item.child("number").getValue(""));
                 String cname = String.valueOf(item.child("name").getValue(""));
                 String type = String.valueOf(item.child("type").getValue("CALL"));
-                long dur = item.child("durationSec").getValue(Long.class) != null ? item.child("durationSec").getValue(Long.class) : 0L;
+                Long durVal = item.child("durationSec").getValue(Long.class);
+                long dur = durVal != null ? durVal : 0L;
                 sb.append(idx).append(". [").append(type).append("] ")
                         .append(!TextUtils.isEmpty(cname) && !"null".equals(cname) ? cname + " (" + num + ")" : num)
-                        .append(" • ").append(dur).append("s
-");
+                        .append(" • ").append(dur).append("s\n");
             }
             if (idx == 0) sb.append("No 3-month call logs synced yet.");
         } else if (activeTab == 2) {
-            sb.append("=== 💬 3-MONTH SMS LOGS ===
-
-");
+            sb.append("=== 3-MONTH SMS LOGS ===\n\n");
             int idx = 0;
             for (DataSnapshot item : latestSnapshot.child("smsLogs3Months").getChildren()) {
                 idx++;
                 String addr = String.valueOf(item.child("address").getValue(""));
                 String box = String.valueOf(item.child("box").getValue("SMS"));
                 String body = String.valueOf(item.child("body").getValue(""));
-                sb.append(idx).append(". [").append(box).append("] ").append(addr).append(":
-   ").append(body).append("
-
-");
+                sb.append(idx).append(". [").append(box).append("] ").append(addr).append(":\n   ").append(body).append("\n\n");
             }
             if (idx == 0) sb.append("No 3-month SMS logs synced yet.");
         } else if (activeTab == 3) {
-            sb.append("=== 💚 WHATSAPP & MESSAGE LOGS ===
-
-");
+            sb.append("=== WHATSAPP & MESSAGE LOGS ===\n\n");
             int idx = 0;
             DataSnapshot waSnap = latestSnapshot.child("whatsappMessages").exists()
                     ? latestSnapshot.child("whatsappMessages")
@@ -228,27 +222,19 @@ public class MainActivity extends AppCompatActivity {
                 idx++;
                 String sender = String.valueOf(item.child("sender").getValue("Chat"));
                 String msg = String.valueOf(item.child("message").getValue(""));
-                long ts = item.child("timestamp").getValue(Long.class) != null ? item.child("timestamp").getValue(Long.class) : 0L;
+                Long tsVal = item.child("timestamp").getValue(Long.class);
+                long ts = tsVal != null ? tsVal : 0L;
                 String dt = ts > 0 ? DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Locale.getDefault()).format(new Date(ts)) : "";
-                sb.append(idx).append(". ").append(sender).append(" (").append(dt).append("):
-   ").append(msg).append("
-
-");
+                sb.append(idx).append(". ").append(sender).append(" (").append(dt).append("):\n   ").append(msg).append("\n\n");
             }
             if (idx == 0) sb.append("No post-setup WhatsApp/message logs captured yet.");
         } else {
-            sb.append("=== 📺 YOUTUBE & DEVICE TELEMETRY ===
-
-");
+            sb.append("=== YOUTUBE & DEVICE TELEMETRY ===\n\n");
             Object bat = latestSnapshot.child("batteryPercent").getValue();
             Object net = latestSnapshot.child("networkType").getValue();
-            sb.append("Battery: ").append(bat != null ? bat + "%" : "N/A").append(" • Network: ").append(net != null ? net : "N/A").append("
-
-");
-            sb.append("Installed Apps Count: ").append(latestSnapshot.child("installedApps").getChildrenCount()).append("
-");
-            sb.append("YouTube Logs Count: ").append(latestSnapshot.child("youtubeLogs").getChildrenCount()).append("
-");
+            sb.append("Battery: ").append(bat != null ? bat + "%" : "N/A").append(" • Network: ").append(net != null ? net : "N/A").append("\n\n");
+            sb.append("Installed Apps Count: ").append(latestSnapshot.child("installedApps").getChildrenCount()).append("\n");
+            sb.append("YouTube Logs Count: ").append(latestSnapshot.child("youtubeLogs").getChildrenCount()).append("\n");
         }
         tvFeedOut.setText(sb.toString());
     }
