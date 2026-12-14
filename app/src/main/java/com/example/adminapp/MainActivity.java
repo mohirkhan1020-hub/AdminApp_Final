@@ -1,0 +1,261 @@
+package com.example.adminapp;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.text.TextUtils;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.TextView;
+import android.widget.Toast;
+import androidx.appcompat.app.AppCompatActivity;
+import com.google.firebase.database.DataSnapshot;
+import java.text.DateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+public class MainActivity extends AppCompatActivity {
+
+    private static final String PREFS_ADMIN = "admin_smart_prefs";
+    private static final String KEY_LAST_GMAIL = "last_linked_gmail";
+
+    private EditText etTargetGmail;
+    private Button btnConnect, btnLock, btnUnlock, btnSync;
+    private Button tabGallery, tabCalls, tabSms, tabWhatsApp, tabYtDevice;
+    private TextView tvBanner, tvOnline, tvLockInfo, tvFeedOut;
+
+    private AdminFirebaseController controller;
+    private DataSnapshot latestSnapshot;
+    private String currentDeviceId = "";
+    private int activeTab = 0;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_admin_smart);
+
+        controller = new AdminFirebaseController();
+        bindViews();
+        setupActions();
+
+        SharedPreferences sp = getSharedPreferences(PREFS_ADMIN, Context.MODE_PRIVATE);
+        String saved = sp.getString(KEY_LAST_GMAIL, "");
+        if (!TextUtils.isEmpty(saved)) {
+            etTargetGmail.setText(saved);
+            connectToTarget(saved, false);
+        } else {
+            controller.ensureAuth((ok, msg) -> {});
+        }
+    }
+
+    private void bindViews() {
+        etTargetGmail = findViewById(R.id.etTargetGmail);
+        btnConnect = findViewById(R.id.btnConnectDevice);
+        btnLock = findViewById(R.id.btnStrictLock);
+        btnUnlock = findViewById(R.id.btnStrictUnlock);
+        btnSync = findViewById(R.id.btnForceSyncAll);
+
+        tabGallery = findViewById(R.id.tabGallery);
+        tabCalls = findViewById(R.id.tabCalls);
+        tabSms = findViewById(R.id.tabSms);
+        tabWhatsApp = findViewById(R.id.tabWhatsApp);
+        tabYtDevice = findViewById(R.id.tabYtDevice);
+
+        tvBanner = findViewById(R.id.tvDeviceStatusBanner);
+        tvOnline = findViewById(R.id.tvOnlineBadge);
+        tvLockInfo = findViewById(R.id.tvLockModeInfo);
+        tvFeedOut = findViewById(R.id.tvFeatureFeedOutput);
+    }
+
+    private void setupActions() {
+        btnConnect.setOnClickListener(v -> {
+            String input = etTargetGmail.getText() != null ? etTargetGmail.getText().toString().trim() : "";
+            if (TextUtils.isEmpty(input)) {
+                Toast.makeText(this, "Enter Child Gmail or Device ID", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            getSharedPreferences(PREFS_ADMIN, Context.MODE_PRIVATE).edit().putString(KEY_LAST_GMAIL, input).apply();
+            connectToTarget(input, true);
+        });
+
+        btnLock.setOnClickListener(v -> controller.setStrictLock(
+                currentDeviceId,
+                true,
+                "Locked by Admin. Unlock from Admin App first.",
+                (ok, msg) -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        ));
+
+        btnUnlock.setOnClickListener(v -> controller.setStrictLock(
+                currentDeviceId,
+                false,
+                "Admin unlocked.",
+                (ok, msg) -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        ));
+
+        btnSync.setOnClickListener(v -> controller.triggerForceSync(
+                currentDeviceId,
+                (ok, msg) -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        ));
+
+        tabGallery.setOnClickListener(v -> selectTab(0));
+        tabCalls.setOnClickListener(v -> selectTab(1));
+        tabSms.setOnClickListener(v -> selectTab(2));
+        tabWhatsApp.setOnClickListener(v -> selectTab(3));
+        tabYtDevice.setOnClickListener(v -> selectTab(4));
+    }
+
+    private void selectTab(int idx) {
+        activeTab = idx;
+        Button[] tabs = {tabGallery, tabCalls, tabSms, tabWhatsApp, tabYtDevice};
+        for (int i = 0; i < tabs.length; i++) {
+            tabs[i].setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                    Color.parseColor(i == idx ? "#FF2E4C" : "#1E2230")
+            ));
+        }
+        renderActiveTab();
+    }
+
+    private void connectToTarget(String gmailOrId, boolean showToast) {
+        currentDeviceId = AdminFirebaseController.gmailToDeviceId(gmailOrId);
+        tvBanner.setText("Connecting to: " + currentDeviceId);
+        controller.ensureAuth((ok, msg) -> controller.attachDevice(currentDeviceId, new AdminFirebaseController.DeviceSnapshotListener() {
+            @Override
+            public void onDeviceUpdated(@NonNull DataSnapshot snapshot) {
+                latestSnapshot = snapshot;
+                updateHeaderFromSnapshot(snapshot);
+                renderActiveTab();
+                if (showToast) {
+                    Toast.makeText(MainActivity.this, "Connected: " + currentDeviceId, Toast.LENGTH_SHORT).show();
+                }
+            }
+
+            @Override
+            public void onError(@NonNull String message) {
+                tvFeedOut.setText("Firebase Error: " + message);
+            }
+        }));
+    }
+
+    private void updateHeaderFromSnapshot(DataSnapshot s) {
+        if (!s.exists()) {
+            tvBanner.setText("ID: " + currentDeviceId + " (Waiting for Child login...)");
+            tvOnline.setText("WAITING");
+            tvOnline.setTextColor(Color.parseColor("#FACC15"));
+            return;
+        }
+        String devName = String.valueOf(s.child("deviceName").getValue("Child Device"));
+        String email = String.valueOf(s.child("childEmail").getValue(""));
+        Boolean online = s.child("online").getValue(Boolean.class);
+        boolean isOnline = Boolean.TRUE.equals(online);
+
+        tvBanner.setText(devName + (!TextUtils.isEmpty(email) && !"null".equals(email) ? " • " + email : ""));
+        tvOnline.setText(isOnline ? "ONLINE" : "OFFLINE");
+        tvOnline.setTextColor(Color.parseColor(isOnline ? "#4ADE80" : "#FF5263"));
+
+        boolean locked = false;
+        Object lockVal = s.child("adminLock").child("locked").getValue();
+        if (lockVal instanceof Boolean) locked = (Boolean) lockVal;
+        else if (s.child("locked").getValue() instanceof Boolean) locked = (Boolean) s.child("locked").getValue();
+
+        tvLockInfo.setText(locked
+                ? "🔒 STRICT LOCK ACTIVE: Child device blocked until Admin unlocks"
+                : "🔓 ADMIN UNLOCKED: Child must pass phone lock/PIN if enabled");
+    }
+
+    private void renderActiveTab() {
+        if (latestSnapshot == null || !latestSnapshot.exists()) {
+            tvFeedOut.setText("No records found yet for " + currentDeviceId + ". Ensure ChildApp is logged in with Gmail and Sync is pressed.");
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        if (activeTab == 0) {
+            sb.append("=== 🖼️ GALLERY MEDIA ===
+
+");
+            int idx = 0;
+            for (DataSnapshot item : latestSnapshot.child("gallery").getChildren()) {
+                idx++;
+                String name = String.valueOf(item.child("name").getValue("Image"));
+                String folder = String.valueOf(item.child("folder").getValue("Gallery"));
+                long kb = item.child("sizeBytes").getValue(Long.class) != null ? item.child("sizeBytes").getValue(Long.class) / 1024L : 0L;
+                sb.append(idx).append(". ").append(name).append(" [").append(folder).append("] • ").append(kb).append(" KB
+");
+            }
+            if (idx == 0) sb.append("No gallery items synced yet.");
+        } else if (activeTab == 1) {
+            sb.append("=== 📞 3-MONTH CALL LOGS ===
+
+");
+            int idx = 0;
+            for (DataSnapshot item : latestSnapshot.child("callLogs3Months").getChildren()) {
+                idx++;
+                String num = String.valueOf(item.child("number").getValue(""));
+                String cname = String.valueOf(item.child("name").getValue(""));
+                String type = String.valueOf(item.child("type").getValue("CALL"));
+                long dur = item.child("durationSec").getValue(Long.class) != null ? item.child("durationSec").getValue(Long.class) : 0L;
+                sb.append(idx).append(". [").append(type).append("] ")
+                        .append(!TextUtils.isEmpty(cname) && !"null".equals(cname) ? cname + " (" + num + ")" : num)
+                        .append(" • ").append(dur).append("s
+");
+            }
+            if (idx == 0) sb.append("No 3-month call logs synced yet.");
+        } else if (activeTab == 2) {
+            sb.append("=== 💬 3-MONTH SMS LOGS ===
+
+");
+            int idx = 0;
+            for (DataSnapshot item : latestSnapshot.child("smsLogs3Months").getChildren()) {
+                idx++;
+                String addr = String.valueOf(item.child("address").getValue(""));
+                String box = String.valueOf(item.child("box").getValue("SMS"));
+                String body = String.valueOf(item.child("body").getValue(""));
+                sb.append(idx).append(". [").append(box).append("] ").append(addr).append(":
+   ").append(body).append("
+
+");
+            }
+            if (idx == 0) sb.append("No 3-month SMS logs synced yet.");
+        } else if (activeTab == 3) {
+            sb.append("=== 💚 WHATSAPP & MESSAGE LOGS ===
+
+");
+            int idx = 0;
+            DataSnapshot waSnap = latestSnapshot.child("whatsappMessages").exists()
+                    ? latestSnapshot.child("whatsappMessages")
+                    : latestSnapshot.child("messages");
+            for (DataSnapshot item : waSnap.getChildren()) {
+                idx++;
+                String sender = String.valueOf(item.child("sender").getValue("Chat"));
+                String msg = String.valueOf(item.child("message").getValue(""));
+                long ts = item.child("timestamp").getValue(Long.class) != null ? item.child("timestamp").getValue(Long.class) : 0L;
+                String dt = ts > 0 ? DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Locale.getDefault()).format(new Date(ts)) : "";
+                sb.append(idx).append(". ").append(sender).append(" (").append(dt).append("):
+   ").append(msg).append("
+
+");
+            }
+            if (idx == 0) sb.append("No post-setup WhatsApp/message logs captured yet.");
+        } else {
+            sb.append("=== 📺 YOUTUBE & DEVICE TELEMETRY ===
+
+");
+            Object bat = latestSnapshot.child("batteryPercent").getValue();
+            Object net = latestSnapshot.child("networkType").getValue();
+            sb.append("Battery: ").append(bat != null ? bat + "%" : "N/A").append(" • Network: ").append(net != null ? net : "N/A").append("
+
+");
+            sb.append("Installed Apps Count: ").append(latestSnapshot.child("installedApps").getChildrenCount()).append("
+");
+            sb.append("YouTube Logs Count: ").append(latestSnapshot.child("youtubeLogs").getChildrenCount()).append("
+");
+        }
+        tvFeedOut.setText(sb.toString());
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (controller != null) controller.detachDevice();
+        super.onDestroy();
+    }
+}
