@@ -205,7 +205,7 @@ public class MainActivity extends AppCompatActivity {
             TextView emptyTv = new TextView(this);
             emptyTv.setText("No Child Gmail logged in yet. Sign in with Gmail on ChildApp first.");
             emptyTv.setTextColor(Color.parseColor("#9AA3B8"));
-            emptyTv.setTextSize(12sp);
+            emptyTv.setTextSize(12f);
             layoutGmailAccountsList.addView(emptyTv);
         }
     }
