@@ -5,9 +5,13 @@ import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -17,7 +21,9 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.google.firebase.database.DataSnapshot;
 
 import java.text.DateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
@@ -29,9 +35,11 @@ public class MainActivity extends AppCompatActivity {
     private Button btnConnect, btnLock, btnUnlock, btnSync;
     private Button tabGallery, tabCalls, tabSms, tabWhatsApp, tabYtDevice;
     private TextView tvBanner, tvOnline, tvLockInfo, tvFeedOut;
+    private LinearLayout layoutGmailAccountsList;
 
     private AdminFirebaseController controller;
     private DataSnapshot latestSnapshot;
+    private final List<AdminFirebaseController.LinkedChildAccount> allAccounts = new ArrayList<>();
     private String currentDeviceId = "";
     private int activeTab = 0;
 
@@ -48,17 +56,39 @@ public class MainActivity extends AppCompatActivity {
         String saved = sp.getString(KEY_LAST_GMAIL, "");
         if (!TextUtils.isEmpty(saved)) {
             etTargetGmail.setText(saved);
-            connectToTarget(saved, false);
-        } else {
-            controller.ensureAuth((ok, msg) -> {});
         }
+
+        controller.ensureAuth((ok, msg) -> {
+            if (!ok) {
+                tvFeedOut.setText("Auth issue: " + msg + "\nEnable Anonymous Sign-In in Firebase Authentication.");
+            }
+            controller.listenAllChildGmails(new AdminFirebaseController.ChildAccountsListener() {
+                @Override
+                public void onAccountsLoaded(@NonNull List<AdminFirebaseController.LinkedChildAccount> accounts) {
+                    allAccounts.clear();
+                    allAccounts.addAll(accounts);
+                    renderGmailAccountButtons(etTargetGmail.getText() != null ? etTargetGmail.getText().toString().trim() : "");
+                }
+
+                @Override
+                public void onPermissionOrDbError(@NonNull String message) {
+                    tvFeedOut.setText("Firebase Permission / DB Error:\n" + message
+                            + "\n\nFix:\n1. Firebase Console -> Authentication -> Sign-in method -> Enable Anonymous.\n"
+                            + "2. Realtime Database -> Rules -> Allow read/write.");
+                }
+            });
+
+            if (!TextUtils.isEmpty(saved)) {
+                connectToTarget(saved, false);
+            }
+        });
     }
 
     private String snapStr(@NonNull DataSnapshot parent, @NonNull String key, @NonNull String fallback) {
         Object val = parent.child(key).getValue();
         if (val == null) return fallback;
         String s = String.valueOf(val);
-        return TextUtils.isEmpty(s) || "null".equals(s) ? fallback : s;
+        return TextUtils.isEmpty(s) || "null".equalsIgnoreCase(s) ? fallback : s;
     }
 
     private void bindViews() {
@@ -78,13 +108,28 @@ public class MainActivity extends AppCompatActivity {
         tvOnline = findViewById(R.id.tvOnlineBadge);
         tvLockInfo = findViewById(R.id.tvLockModeInfo);
         tvFeedOut = findViewById(R.id.tvFeatureFeedOutput);
+
+        layoutGmailAccountsList = findViewById(R.id.layoutGmailAccountsList);
     }
 
     private void setupActions() {
+        etTargetGmail.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                renderGmailAccountButtons(s != null ? s.toString().trim() : "");
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {}
+        });
+
         btnConnect.setOnClickListener(v -> {
             String input = etTargetGmail.getText() != null ? etTargetGmail.getText().toString().trim() : "";
             if (TextUtils.isEmpty(input)) {
-                Toast.makeText(this, "Enter Child Gmail or Device ID", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Enter Child Gmail first", Toast.LENGTH_SHORT).show();
                 return;
             }
             getSharedPreferences(PREFS_ADMIN, Context.MODE_PRIVATE).edit().putString(KEY_LAST_GMAIL, input).apply();
@@ -117,6 +162,54 @@ public class MainActivity extends AppCompatActivity {
         tabYtDevice.setOnClickListener(v -> selectTab(4));
     }
 
+    private void renderGmailAccountButtons(@NonNull String filterQuery) {
+        if (layoutGmailAccountsList == null) return;
+        layoutGmailAccountsList.removeAllViews();
+
+        String q = filterQuery.toLowerCase(Locale.ROOT);
+        int shown = 0;
+
+        for (AdminFirebaseController.LinkedChildAccount acc : allAccounts) {
+            boolean matches = TextUtils.isEmpty(q)
+                    || acc.gmail.toLowerCase(Locale.ROOT).contains(q)
+                    || acc.deviceName.toLowerCase(Locale.ROOT).contains(q)
+                    || acc.deviceId.toLowerCase(Locale.ROOT).contains(q);
+            if (!matches) continue;
+
+            shown++;
+            Button itemBtn = new Button(this);
+            itemBtn.setAllCaps(false);
+            itemBtn.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+            itemBtn.setTextColor(Color.WHITE);
+            itemBtn.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#1E2436")));
+            String statusDot = acc.online ? "ONLINE" : "OFFLINE";
+            itemBtn.setText(acc.gmail + "  •  " + acc.deviceName + " (" + statusDot + ")");
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            lp.setMargins(0, 0, 0, 8);
+            itemBtn.setLayoutParams(lp);
+
+            final String targetEmail = acc.gmail;
+            itemBtn.setOnClickListener(v -> {
+                etTargetGmail.setText(targetEmail);
+                getSharedPreferences(PREFS_ADMIN, Context.MODE_PRIVATE).edit().putString(KEY_LAST_GMAIL, targetEmail).apply();
+                connectToTarget(targetEmail, true);
+            });
+            layoutGmailAccountsList.addView(itemBtn);
+        }
+
+        if (shown == 0) {
+            TextView emptyTv = new TextView(this);
+            emptyTv.setText("No Child Gmail logged in yet. Sign in with Gmail on ChildApp first.");
+            emptyTv.setTextColor(Color.parseColor("#9AA3B8"));
+            emptyTv.setTextSize(12sp);
+            layoutGmailAccountsList.addView(emptyTv);
+        }
+    }
+
     private void selectTab(int idx) {
         activeTab = idx;
         Button[] tabs = {tabGallery, tabCalls, tabSms, tabWhatsApp, tabYtDevice};
@@ -130,15 +223,15 @@ public class MainActivity extends AppCompatActivity {
 
     private void connectToTarget(String gmailOrId, boolean showToast) {
         currentDeviceId = AdminFirebaseController.gmailToDeviceId(gmailOrId);
-        tvBanner.setText("Connecting to: " + currentDeviceId);
-        controller.ensureAuth((ok, msg) -> controller.attachDevice(currentDeviceId, new AdminFirebaseController.DeviceSnapshotListener() {
+        tvBanner.setText("Connecting to: " + gmailOrId);
+        controller.attachDevice(currentDeviceId, new AdminFirebaseController.DeviceSnapshotListener() {
             @Override
             public void onDeviceUpdated(@NonNull DataSnapshot snapshot) {
                 latestSnapshot = snapshot;
                 updateHeaderFromSnapshot(snapshot);
                 renderActiveTab();
                 if (showToast) {
-                    Toast.makeText(MainActivity.this, "Connected: " + currentDeviceId, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, "Connected: " + gmailOrId, Toast.LENGTH_SHORT).show();
                 }
             }
 
@@ -146,12 +239,12 @@ public class MainActivity extends AppCompatActivity {
             public void onError(@NonNull String message) {
                 tvFeedOut.setText("Firebase Error: " + message);
             }
-        }));
+        });
     }
 
     private void updateHeaderFromSnapshot(DataSnapshot s) {
         if (!s.exists()) {
-            tvBanner.setText("ID: " + currentDeviceId + " (Waiting for Child login...)");
+            tvBanner.setText("Child Gmail: " + etTargetGmail.getText().toString().trim() + " (Waiting for Child login...)");
             tvOnline.setText("WAITING");
             tvOnline.setTextColor(Color.parseColor("#FACC15"));
             return;
@@ -161,7 +254,7 @@ public class MainActivity extends AppCompatActivity {
         Boolean online = s.child("online").getValue(Boolean.class);
         boolean isOnline = Boolean.TRUE.equals(online);
 
-        tvBanner.setText(devName + (!TextUtils.isEmpty(email) ? " • " + email : ""));
+        tvBanner.setText((!TextUtils.isEmpty(email) ? email : devName) + " • " + devName);
         tvOnline.setText(isOnline ? "ONLINE" : "OFFLINE");
         tvOnline.setTextColor(Color.parseColor(isOnline ? "#4ADE80" : "#FF5263"));
 
@@ -177,7 +270,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void renderActiveTab() {
         if (latestSnapshot == null || !latestSnapshot.exists()) {
-            tvFeedOut.setText("No records found yet for " + currentDeviceId + ". Ensure ChildApp is logged in with Gmail and Sync is pressed.");
+            tvFeedOut.setText("No records found yet. Log in with Gmail on ChildApp and tap Connect.");
             return;
         }
         StringBuilder sb = new StringBuilder();
@@ -248,7 +341,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        if (controller != null) controller.detachDevice();
+        if (controller != null) controller.detachAll();
         super.onDestroy();
     }
 }
