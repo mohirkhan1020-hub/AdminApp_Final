@@ -89,16 +89,6 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Logged-in Child Gmail Accounts List -->
-    <LinearLayout
-        android:id="@+id/layoutGmailAccountsList"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/bg_admin_card"
-        android:orientation="vertical"
-        android:padding="10dp" />
-
     <!-- Strict Lock & Remote Action Card -->
     <LinearLayout
         android:layout_width="match_parent"
@@ -129,7 +119,7 @@
                 android:layout_height="42dp"
                 android:layout_weight="1"
                 android:backgroundTint="#DC2626"
-                android:text="Lock Device"
+                android:text="🔒 Lock Device"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp"
@@ -142,7 +132,7 @@
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:backgroundTint="#16A34A"
-                android:text="Unlock Admin"
+                android:text="🔓 Unlock Admin"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp"
@@ -155,7 +145,7 @@
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:backgroundTint="#2563EB"
-                android:text="Sync All"
+                android:text="🔄 Sync All"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp"
@@ -180,7 +170,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="38dp"
                 android:backgroundTint="#FF2E4C"
-                android:text="Gallery"
+                android:text="🖼️ Gallery"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp" />
@@ -191,7 +181,7 @@
                 android:layout_height="38dp"
                 android:layout_marginStart="6dp"
                 android:backgroundTint="#1E2230"
-                android:text="Calls (3M)"
+                android:text="📞 Calls (3M)"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp" />
@@ -202,7 +192,7 @@
                 android:layout_height="38dp"
                 android:layout_marginStart="6dp"
                 android:backgroundTint="#1E2230"
-                android:text="SMS (3M)"
+                android:text="💬 SMS (3M)"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp" />
@@ -213,7 +203,7 @@
                 android:layout_height="38dp"
                 android:layout_marginStart="6dp"
                 android:backgroundTint="#1E2230"
-                android:text="WhatsApp/Msg"
+                android:text="💚 WhatsApp/Msg"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp" />
@@ -224,7 +214,7 @@
                 android:layout_height="38dp"
                 android:layout_marginStart="6dp"
                 android:backgroundTint="#1E2230"
-                android:text="YT &amp; Device"
+                android:text="📺 YT &amp; Device"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp" />
