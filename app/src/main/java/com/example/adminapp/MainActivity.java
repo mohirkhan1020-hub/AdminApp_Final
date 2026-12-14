@@ -407,7 +407,7 @@ public class MainActivity extends AppCompatActivity {
         final int[] vals = {150, 300, 500, 1000};
         new AlertDialog.Builder(this)
                 .setTitle("Live GPS & Safe Zone Radius")
-                .setItems(radii[0], (d, w) -> {
+                .setItems(radii, (d, w) -> {
                     safeZoneMapView.setLocationAndRadius(lastLat, lastLng, vals[w]);
                     controller.saveSafeZoneRadius(currentDeviceId, vals[w],
                             (ok, m) -> Toast.makeText(this, m, Toast.LENGTH_SHORT).show());
